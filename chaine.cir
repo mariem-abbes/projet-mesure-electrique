@@ -1,0 +1,77 @@
+* Chaine de mesure monophasee - 12 V, 50 Hz, charge RL
+* Execution (dans ce dossier) :  ngspice -b chaine.cir
+* La premiere ligne d'un fichier SPICE est toujours lue comme un titre.
+*
+* Noeuds : 0 = masse Arduino (GND)    n = reference 2,5 V
+*          p = phase de la source     b = point entre charge et shunt
+*          a = sortie du diviseur     s = sortie de l'amplificateur
+* L'amplitude 16.97056 V correspond a 12 V efficaces.
+
+* --- Source et charge ---
+V1   p n SIN(0 16.97056 50)
+R    p x 22
+L    x b 0.1
+
+* --- Compensation : RK joue le role de l'interrupteur K ---
+C    p y 47u
+RK   y b 1G
+
+* --- Capteurs : shunt et diviseur ---
+Rsh  b n 1
+R1   p a 100k
+R2   a n 10k
+
+* --- Conditionnement simplifie ---
+* Vref remplace le suiveur U1A
+Vref n 0 DC 2.5
+* U1B : source E1 de gain eleve, contre-reaction 30k / 10k (gain -3)
+R3   b m 10k
+R4   m s 30k
+E1   s 0 n m 1e5
+
+* Valeurs attendues (calculees avec simulation.py) :
+*            urms     irms     pact    sapp    fp
+* sans C    11.82 V  0.308 A  2.09 W  3.64 VA  0.574
+* avec C    11.82 V  0.193 A  2.09 W  2.29 VA  0.915
+
+.control
+
+* ---------- Cas 1 : K ouvert (sans condensateur) ----------
+echo --- Sans C : K ouvert ---
+alter RK = 1G
+tran 2u 0.6 0.2 2u
+* tension de la charge, courant total (Rsh = 1 ohm), puissance instantanee
+let uch = v(p) - v(b)
+let ich = (v(b) - v(n)) / 1
+let pinst = uch * ich
+meas tran urms RMS uch from=0.2 to=0.6
+meas tran irms RMS ich from=0.2 to=0.6
+meas tran pact AVG pinst from=0.2 to=0.6
+let sapp = urms * irms
+let fp = pact / sapp
+print sapp fp
+meas tran vamin MIN v(a) from=0.2 to=0.6
+meas tran vamax MAX v(a) from=0.2 to=0.6
+meas tran vsmin MIN v(s) from=0.2 to=0.6
+meas tran vsmax MAX v(s) from=0.2 to=0.6
+
+* ---------- Cas 2 : K ferme (avec condensateur) ----------
+echo --- Avec C : K ferme ---
+alter RK = 1m
+tran 2u 0.6 0.2 2u
+let uch = v(p) - v(b)
+let ich = (v(b) - v(n)) / 1
+let pinst = uch * ich
+meas tran urms RMS uch from=0.2 to=0.6
+meas tran irms RMS ich from=0.2 to=0.6
+meas tran pact AVG pinst from=0.2 to=0.6
+let sapp = urms * irms
+let fp = pact / sapp
+print sapp fp
+meas tran vamin MIN v(a) from=0.2 to=0.6
+meas tran vamax MAX v(a) from=0.2 to=0.6
+meas tran vsmin MIN v(s) from=0.2 to=0.6
+meas tran vsmax MAX v(s) from=0.2 to=0.6
+
+.endc
+.end
